@@ -299,7 +299,18 @@ function showPanel(kind: "title" | "pause" | "over" | "log", fresh = false) {
   document.getElementById("menu")?.addEventListener("click", () => { state = "title"; mode = "classic"; best = readBest(); bestEl.textContent = String(best); showPanel("title"); });
   const sh = document.getElementById("share");
   sh?.addEventListener("click", () => {
-    navigator.clipboard?.writeText(shareText).then(() => { sh.textContent = "Copied!"; }, () => { sh.textContent = shareText; });
+    const done = (ok: boolean) => { sh.textContent = ok ? "Copied!" : "Copy failed - select and copy manually"; };
+    const legacy = () => {
+      const ta = document.createElement("textarea");
+      ta.value = shareText; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch { ok = false; }
+      ta.remove();
+      done(ok);
+    };
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(shareText).then(() => done(true), legacy);
+    else legacy();
   });
   go?.focus();
 }
