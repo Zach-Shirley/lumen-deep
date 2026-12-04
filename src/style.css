@@ -49,3 +49,11 @@ button.primary:hover { filter: brightness(1.1); transform: translateY(-1px); }
 @media (prefers-reduced-motion: reduce) { #overlay { transition: none; } }
 .icon-btn { position: relative; }
 .icon-btn::after { content: ""; position: absolute; inset: -11px -4px; }
+
+button.alt { background: linear-gradient(180deg, rgba(255,95,176,.28), rgba(255,95,176,.12)); border: 1px solid rgba(255,140,200,.5); color: #ffe3f3; border-radius: 999px; padding: 10px 26px; font-weight: 800; font-size: 16px; cursor: pointer; display: flex; flex-direction: column; align-items: center; line-height: 1.2; }
+button.alt small { font-weight: 500; font-size: 11px; opacity: .75; }
+button.alt:hover { filter: brightness(1.15); }
+#menu { background: transparent; border: 0; color: rgba(190,225,255,.7); text-decoration: underline; cursor: pointer; padding: 6px; }
+#again { margin-top: -2px; }
+.seen { font-size: 12px; color: rgba(190,225,255,.55); margin-top: -6px; }
+.modetag { font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: var(--mag); font-weight: 700; }

@@ -1,7 +1,7 @@
 import "@fontsource-variable/outfit";
 import "./style.css";
 import Matter from "matter-js";
-import { TIERS, MAX_TIER, COMBO_WINDOW, LEVIATHAN_BONUS, mergeScore, pickDropTier } from "./tiers";
+import { TIERS, MAX_TIER, COMBO_WINDOW, LEVIATHAN_BONUS, mergeScore, pickDropTier, mulberry32, dailyKey, seedFromKey } from "./tiers";
 import { sprite } from "./art";
 import * as audio from "./audio";
 
@@ -17,6 +17,7 @@ const OVER_SECONDS = 2.2;
 
 interface Item { body: Matter.Body; tier: number; born: number; dead: boolean; pop: number }
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; hue: number; size: number; light: number }
+interface Ring { x: number; y: number; r: number; life: number; max: number; hue: number; w: number }
 interface Floater { text: string; x: number; y: number; life: number; max: number; hue: number; size: number }
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -27,14 +28,22 @@ const nextCtx = nextCv.getContext("2d")!;
 const scoreEl = $("score"), bestEl = $("best"), overlay = $("overlay"), panel = $("panel");
 const muteBtn = $("mute"), pauseBtn = $("pause");
 
-let best = Number(localStorage.getItem("lumendeep.best") || 0);
+type Mode = "classic" | "daily";
+let mode: Mode = "classic";
+let dayKey = dailyKey();
+let rng: () => number = Math.random;
+const bestKey = () => (mode === "daily" ? `lumendeep.best.daily.${dayKey}` : "lumendeep.best");
+const readBest = () => Number(localStorage.getItem(bestKey()) || 0);
+let seen = Number(localStorage.getItem("lumendeep.seen") || 0); // highest creature ever discovered
+let best = readBest();
 let state: "title" | "play" | "pause" | "over" = "title";
 let score = 0, gt = 0, lastDrop = -10, lastMerge = -10, chain = 0, overT = 0;
 let topTier = 0, merges = 0, bestChain = 0;
 let held = 0, next = 0, aimX = W / 2;
 let shake = 0, flash = 0, flashHue = 190;
 let items = new Map<number, Item>();
-let particles: Particle[] = [], floaters: Floater[] = [];
+let particles: Particle[] = [], floaters: Floater[] = [], rings: Ring[] = [];
+let zoom = 0;
 let scale = 1, dpr = 1, q = 1;
 const keys = new Set<string>();
 
@@ -87,6 +96,8 @@ function resolveMerges() {
       const pts = LEVIATHAN_BONUS * chain;
       addScore(pts);
       burst(mx, my, hue, 70, 9);
+      rings.push({ x: mx, y: my, r: 60, life: 0, max: 0.9, hue, w: 8 }, { x: mx, y: my, r: 20, life: 0.15, max: 1.0, hue: 50, w: 5 });
+      zoom = 0.05;
       floater(`LEVIATHAN FUSION +${pts}`, mx, my - 30, 40, 48);
       shake = 1; flash = 1; flashHue = 350;
       audio.sfx.big();
@@ -95,6 +106,13 @@ function resolveMerges() {
     const nt = a.tier + 1;
     spawn(nt, mx, my, vx * 0.5, vy * 0.5);
     topTier = Math.max(topTier, nt);
+    rings.push({ x: mx, y: my, r: TIERS[nt].r, life: 0, max: 0.55, hue: TIERS[nt].hue, w: 3 + nt * 0.5 });
+    if (nt > seen) {
+      seen = nt; localStorage.setItem("lumendeep.seen", String(seen));
+      floater(`NEW: ${TIERS[nt].name}!`, W / 2, 250, TIERS[nt].hue, 30);
+      flash = Math.max(flash, 0.5); flashHue = TIERS[nt].hue; audio.sfx.big();
+    }
+    zoom = Math.max(zoom, 0.012 + nt * 0.002);
     const pts = mergeScore(nt, chain);
     addScore(pts);
     burst(mx, my, TIERS[nt].hue, 14 + nt * 4, 3 + nt * 0.5);
@@ -105,6 +123,8 @@ function resolveMerges() {
     if (chain >= 2) {
       floater(`CHAIN x${chain}!`, W / 2, 190 + Math.min(chain, 6) * 4, 50 + chain * 20, 26 + Math.min(chain, 8) * 3);
       shake = Math.max(shake, 0.25 + chain * 0.08);
+      rings.push({ x: W / 2, y: LINE_Y + 120, r: 30, life: 0, max: 0.7, hue: 50 + chain * 20, w: 4 });
+      zoom = Math.max(zoom, 0.02 + chain * 0.004);
       flash = Math.max(flash, 0.25); flashHue = TIERS[nt].hue;
       if (navigator.vibrate) navigator.vibrate(Math.min(60, 12 * chain));
     } else if (navigator.vibrate) navigator.vibrate(8);
@@ -134,14 +154,18 @@ function floater(text: string, x: number, y: number, hue: number, size: number) 
 function reset() {
   for (const it of items.values()) Composite.remove(engine.world, it.body);
   items = new Map(); pendingPairs.length = 0;
-  particles = []; floaters = [];
+  particles = []; floaters = []; rings = []; zoom = 0;
   score = 0; gt = 0; lastDrop = -10; lastMerge = -10; chain = 0; overT = 0; topTier = 0; merges = 0; bestChain = 0;
-  held = pickDropTier(); next = pickDropTier(); aimX = W / 2;
+  dayKey = dailyKey();
+  rng = mode === "daily" ? mulberry32(seedFromKey(dayKey)) : Math.random;
+  best = readBest(); bestEl.textContent = String(best);
+  held = pickDropTier(rng); next = pickDropTier(rng); aimX = W / 2;
   scoreEl.textContent = "0";
   drawNext();
 }
 
-function start() {
+function start(m: Mode = mode) {
+  mode = m;
   audio.unlock(); audio.startMusic();
   reset();
   state = "play";
@@ -155,7 +179,7 @@ function drop() {
   spawn(held, x, SPAWN_Y, 0, 1.5, false);
   audio.sfx.drop();
   lastDrop = gt;
-  held = next; next = pickDropTier();
+  held = next; next = pickDropTier(rng);
   drawNext();
 }
 
@@ -163,7 +187,7 @@ function endGame() {
   state = "over";
   audio.sfx.over();
   const fresh = score > best;
-  if (fresh) { best = score; localStorage.setItem("lumendeep.best", String(best)); }
+  if (fresh) { best = score; localStorage.setItem(bestKey(), String(best)); }
   bestEl.textContent = String(best);
   showPanel("over", fresh);
 }
@@ -175,7 +199,8 @@ function togglePause() {
 
 // ---- overlay panels ----
 function chainStrip(): string {
-  return `<div class="chain">${TIERS.map((t, i) => `<canvas data-t="${i}" title="${t.name}"></canvas>`).join('')}</div>`;
+  return `<div class="chain">${TIERS.map((t, i) => `<canvas data-t="${i}" title="${i <= seen ? t.name : "Undiscovered"}"></canvas>`).join("")}</div>
+  <div class="seen">${seen >= MAX_TIER ? "Every creature discovered!" : `Creatures discovered: ${seen + 1} / ${TIERS.length}`}</div>`;
 }
 function paintChain() {
   panel.querySelectorAll<HTMLCanvasElement>(".chain canvas").forEach((cv) => {
@@ -184,18 +209,23 @@ function paintChain() {
     const sp = sprite(t, 2);
     const f = 0.42 + (t / MAX_TIER) * 0.58;
     const w = (px * 2) * f;
+    if (t > seen) c.filter = "brightness(0) opacity(.35)";
     c.drawImage(sp, (px * 2 - w) / 2, (px * 2 - w) / 2, w, w);
   });
 }
 
+function dailyBest() { return Number(localStorage.getItem(`lumendeep.best.daily.${dailyKey()}`) || 0); }
+
 function showPanel(kind: "title" | "pause" | "over", fresh = false) {
   overlay.classList.remove("hidden");
+  let shareText = "";
   if (kind === "title") {
     panel.innerHTML = `
       <div class="logo">MERGE<span>DROP</span></div>
       <p class="tag">Drop glowing sea creatures. Two of a kind evolve into the next. Don't let the abyss overflow.</p>
       ${chainStrip()}
       <button class="primary" id="go" autofocus>Dive in</button>
+      <button id="daily" class="alt">Daily Dive <small>same drops for everyone today${dailyBest() ? ` · best ${dailyBest()}` : ""}</small></button>
       <ul class="how">
         <li><b>Move</b> mouse / finger, or ← → / A D</li>
         <li><b>Drop</b> click, release, Space or ↓</li>
@@ -203,20 +233,31 @@ function showPanel(kind: "title" | "pause" | "over", fresh = false) {
       </ul>`;
   } else if (kind === "pause") {
     panel.innerHTML = `<div class="logo small">PAUSED</div>${chainStrip()}
-      <button class="primary" id="go">Resume</button><button id="again">Restart</button>`;
+      <button class="primary" id="go">Resume</button><button id="again">Restart</button><button id="menu">Menu</button>`;
   } else {
     const t = TIERS[topTier];
+    const isDaily = mode === "daily";
+    shareText = `Merge Drop Daily Dive ${dayKey}: ${score} pts, reached ${t.name}, best chain x${Math.max(1, bestChain)}. https://zach-shirley.github.io/lumen-deep/`;
     panel.innerHTML = `
       <div class="logo small">THE ABYSS OVERFLOWS</div>
+      ${isDaily ? `<div class="modetag">Daily Dive · ${dayKey}</div>` : ""}
       ${fresh ? '<div class="newbest">New best!</div>' : ""}
       <div class="final">${score}</div>
       <div class="stats"><span>Best <b>${best}</b></span><span>Top creature <b>${t.name}</b></span><span>Longest chain <b>x${Math.max(1, bestChain)}</b></span></div>
-      <button class="primary" id="go" autofocus>Dive again</button>`;
+      <button class="primary" id="go" autofocus>${isDaily ? "Try today again" : "Dive again"}</button>
+      ${isDaily ? '<button id="share" class="alt">Copy result</button>' : ""}
+      <button id="menu">Menu</button>`;
   }
   paintChain();
   const go = document.getElementById("go");
-  go?.addEventListener("click", () => { audio.unlock(); audio.sfx.click(); if (state === "pause") togglePause(); else start(); });
+  go?.addEventListener("click", () => { audio.unlock(); audio.sfx.click(); if (state === "pause") togglePause(); else start("classic" === mode || kind === "over" ? mode : "classic"); });
+  document.getElementById("daily")?.addEventListener("click", () => { audio.unlock(); audio.sfx.click(); start("daily"); });
   document.getElementById("again")?.addEventListener("click", () => start());
+  document.getElementById("menu")?.addEventListener("click", () => { state = "title"; mode = "classic"; best = readBest(); bestEl.textContent = String(best); showPanel("title"); });
+  const sh = document.getElementById("share");
+  sh?.addEventListener("click", () => {
+    navigator.clipboard?.writeText(shareText).then(() => { sh.textContent = "Copied!"; }, () => { sh.textContent = shareText; });
+  });
   go?.focus();
 }
 
@@ -237,6 +278,7 @@ function worldX(clientX: number) {
 canvas.addEventListener("pointerdown", (e) => { audio.unlock(); aimX = worldX(e.clientX); canvas.setPointerCapture(e.pointerId); });
 canvas.addEventListener("pointermove", (e) => { aimX = worldX(e.clientX); });
 canvas.addEventListener("pointerup", (e) => { aimX = worldX(e.clientX); drop(); });
+canvas.addEventListener("pointercancel", () => {});
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 window.addEventListener("keydown", (e) => {
   if (e.repeat && !["ArrowLeft", "ArrowRight", "a", "d"].includes(e.key)) return;
@@ -326,6 +368,7 @@ function render(t: number) {
   ctx.clearRect(0, 0, W, H);
   ctx.save();
   if (shake > 0.01) ctx.translate((Math.random() - 0.5) * shake * 9, (Math.random() - 0.5) * shake * 9);
+  if (zoom > 0.001) { ctx.translate(W / 2, H / 2); ctx.scale(1 + zoom, 1 + zoom); ctx.translate(-W / 2, -H / 2); }
   drawBackground(t);
   drawTank(t);
 
@@ -363,6 +406,15 @@ function render(t: number) {
     ctx.restore();
   }
 
+  // shockwave rings
+  ctx.save(); ctx.globalCompositeOperation = "lighter";
+  for (const r of rings) {
+    if (r.life < 0) continue;
+    const k = r.life / r.max;
+    ctx.strokeStyle = `hsla(${r.hue},100%,70%,${(1 - k) * 0.85})`; ctx.lineWidth = r.w * (1 - k) + 0.5;
+    ctx.beginPath(); ctx.arc(r.x, r.y, r.r * (1 + k * 1.6), 0, 7); ctx.stroke();
+  }
+  ctx.restore();
   // particles
   ctx.save(); ctx.globalCompositeOperation = "lighter";
   for (const p of particles) {
@@ -385,6 +437,17 @@ function render(t: number) {
     ctx.restore();
   }
   ctx.restore();
+  // combo meter
+  if (state === "play" && chain >= 2) {
+    const left = 1 - (gt - lastMerge) / COMBO_WINDOW;
+    if (left > 0) {
+      ctx.save();
+      ctx.fillStyle = "rgba(255,255,255,.12)"; ctx.beginPath(); ctx.roundRect(WALL_L + 6, 100, WALL_R - WALL_L - 12, 7, 4); ctx.fill();
+      ctx.fillStyle = `hsl(${50 + chain * 20},100%,65%)`; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 10;
+      ctx.beginPath(); ctx.roundRect(WALL_L + 6, 100, (WALL_R - WALL_L - 12) * left, 7, 4); ctx.fill();
+      ctx.restore();
+    }
+  }
   // screen flash
   if (flash > 0.01) {
     ctx.fillStyle = `hsla(${flashHue},100%,65%,${flash * 0.22})`;
@@ -421,6 +484,9 @@ function frame(now: number) {
   }
   for (const p of particles) { p.life += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 90 * dt; }
   particles = particles.filter((p) => p.life < p.max);
+  for (const r of rings) r.life += dt;
+  rings = rings.filter((r) => r.life < r.max);
+  zoom = Math.max(0, zoom - dt * 0.12);
   for (const f of floaters) f.life += dt;
   floaters = floaters.filter((f) => f.life < f.max);
   shake = Math.max(0, shake - dt * 2.2); flash = Math.max(0, flash - dt * 2.5);

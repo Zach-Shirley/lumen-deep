@@ -20,3 +20,18 @@ describe("tiers", () => {
     for (let i = 0; i < 500; i++) expect(pickDropTier()).toBeLessThan(DROP_TIERS);
   });
 });
+
+import { mulberry32, dailyKey, seedFromKey } from "../src/tiers";
+describe("daily dive", () => {
+  it("same date gives the same drop sequence", () => {
+    const a = mulberry32(seedFromKey("2026-12-04")), b = mulberry32(seedFromKey("2026-12-04"));
+    const sa = Array.from({ length: 30 }, () => pickDropTier(a)), sb = Array.from({ length: 30 }, () => pickDropTier(b));
+    expect(sa).toEqual(sb);
+  });
+  it("different dates differ", () => {
+    expect(seedFromKey("2026-12-04")).not.toBe(seedFromKey("2026-12-05"));
+  });
+  it("dailyKey is formatted", () => {
+    expect(dailyKey(new Date(2026, 11, 4))).toBe("2026-12-04");
+  });
+});

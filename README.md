@@ -16,6 +16,13 @@ A dark, glowing merge-drop physics game. Drop bioluminescent sea creatures into 
 
 Score and your best score are saved on your device. Merges within about a second of each other build a chain: each link adds 50% to the points.
 
+## Modes and extras
+
+- **Dive in:** classic endless mode.
+- **Daily Dive:** the same drop sequence for everyone on a given date, with its own best score and a copy-your-result button.
+- **Creature discovery:** the title screen's food chain fills in as you reach each creature for the first time (saved on your device).
+- **Juice:** shockwave rings, particle bursts, a combo timer bar, screen shake and zoom pulses, haptics on phones.
+
 ## What's inside
 
 - Real 2D rigid-body physics with [matter-js](https://brm.io/matter-js/) (MIT).
