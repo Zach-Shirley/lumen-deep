@@ -2,7 +2,7 @@
 
 _A deep-sea merge-drop game._
 
-**Play it: https://lumen-deep.vercel.app** · also in the [Foundry Arcade](https://foundry-arcade.vercel.app), where it installs as an app and plays offline.
+**Play it: https://zach-shirley.github.io/lumen-deep/** · also in the [Foundry Arcade](https://foundry-arcade.vercel.app), where it installs as an app and plays offline.
 
 A dark, glowing merge-drop physics game. Drop bioluminescent sea creatures into the tank. When two of the same kind touch, they evolve into the next one, from Plankton all the way up to the Leviathan. Chain merges for combo multipliers. If the pile stays above the red line, the abyss overflows.
 
