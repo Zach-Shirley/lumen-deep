@@ -49,7 +49,27 @@ function tone(freq: number, t0: number, dur: number, type: OscillatorType, vol: 
   o.start(t0); o.stop(t0 + dur + 0.05);
 }
 
+function whoosh(t0: number, dur: number, from: number, to: number, vol: number) {
+  if (!ctx) return;
+  const n = Math.floor(ctx.sampleRate * dur), buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  const src = ctx.createBufferSource(); src.buffer = buf;
+  const f = ctx.createBiquadFilter(); f.type = "bandpass"; f.Q.value = 1.4;
+  f.frequency.setValueAtTime(from, t0); f.frequency.exponentialRampToValueAtTime(to, t0 + dur);
+  const g = ctx.createGain(); g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  src.connect(f); f.connect(g); g.connect(sfxBus); src.start(t0);
+}
+
 export const sfx = {
+  whoosh(tier: number) { if (ctx) whoosh(ctx.currentTime, 0.22 + tier * 0.02, 500 + tier * 150, 3200, 0.1 + tier * 0.012); },
+  bubble() { if (ctx) tone(500 + Math.random() * 500, ctx.currentTime, 0.1, "sine", 0.1, sfxBus, 1.6); },
+  newCreature() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    [0, 7, 12, 19, 24].forEach((st, i) => tone(329.63 * Math.pow(2, st / 12), t + i * 0.09, 1.1, "sine", 0.2, sfxBus));
+    whoosh(t, 0.6, 400, 5000, 0.12);
+  },
+  flush() { if (ctx) { whoosh(ctx.currentTime, 0.9, 3000, 300, 0.2); tone(300, ctx.currentTime, 0.8, "sine", 0.18, sfxBus, 0.4); } },
   drop() { if (ctx) tone(180, ctx.currentTime, 0.18, "sine", 0.3, sfxBus, 0.5); },
   thud(v: number) { if (ctx) tone(120 + Math.random() * 30, ctx.currentTime, 0.12, "sine", Math.min(0.25, v * 0.04), sfxBus, 0.6); },
   merge(tier: number, chain: number) {
@@ -58,6 +78,8 @@ export const sfx = {
     tone(f, t, 0.5, "triangle", 0.36, sfxBus);
     tone(f * 2, t + 0.02, 0.35, "sine", 0.18, sfxBus);
     tone(f * 0.5, t, 0.3, "sine", 0.22, sfxBus, 0.8);
+    sfx.whoosh(tier);
+    if (tier >= 3) sfx.bubble();
     if (chain >= 2) for (let i = 0; i < Math.min(chain, 5); i++) tone(f * 2 * Math.pow(1.2599, i), t + 0.06 + i * 0.05, 0.25, "sine", 0.14, sfxBus);
   },
   big() {

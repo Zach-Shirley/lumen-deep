@@ -19,6 +19,8 @@ Score and your best score are saved on your device. Merges within about a second
 ## Modes and extras
 
 - **Dive in:** classic endless mode.
+- **Zen:** no game over and no timer. When the pile reaches the line, a gentle tide clears the top.
+- **Collection log:** a card for every creature with lore, plus how many you've made.
 - **Rush:** 90-second score attack; chains of 3 or more add 3 seconds. Own best score.
 - **Daily Dive:** the same drop sequence for everyone on a given date, with its own best score and a copy-your-result button.
 - **Creature discovery:** the title screen's food chain fills in as you reach each creature for the first time (saved on your device).

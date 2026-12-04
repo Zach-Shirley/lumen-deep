@@ -1,7 +1,7 @@
 import "@fontsource-variable/outfit";
 import "./style.css";
 import Matter from "matter-js";
-import { TIERS, MAX_TIER, COMBO_WINDOW, LEVIATHAN_BONUS, mergeScore, pickDropTier, mulberry32, dailyKey, seedFromKey } from "./tiers";
+import { TIERS, LORE, MAX_TIER, COMBO_WINDOW, LEVIATHAN_BONUS, mergeScore, pickDropTier, mulberry32, dailyKey, seedFromKey } from "./tiers";
 import { sprite } from "./art";
 import * as audio from "./audio";
 
@@ -28,13 +28,15 @@ const nextCtx = nextCv.getContext("2d")!;
 const scoreEl = $("score"), bestEl = $("best"), overlay = $("overlay"), panel = $("panel");
 const muteBtn = $("mute"), pauseBtn = $("pause");
 
-type Mode = "classic" | "daily" | "rush";
+type Mode = "classic" | "daily" | "rush" | "zen";
+const counts: number[] = (() => { try { const a = JSON.parse(localStorage.getItem("lumendeep.counts") || "[]"); return TIERS.map((_, i) => Number(a[i]) || 0); } catch { return TIERS.map(() => 0); } })();
+const saveCounts = () => localStorage.setItem("lumendeep.counts", JSON.stringify(counts));
 const RUSH_SECONDS = 90;
 let bonusTime = 0, endReason: "overflow" | "time" = "overflow";
 let mode: Mode = "classic";
 let dayKey = dailyKey();
 let rng: () => number = Math.random;
-const bestKey = () => (mode === "daily" ? `lumendeep.best.daily.${dayKey}` : mode === "rush" ? "lumendeep.best.rush" : "lumendeep.best");
+const bestKey = () => (mode === "daily" ? `lumendeep.best.daily.${dayKey}` : mode === "rush" ? "lumendeep.best.rush" : mode === "zen" ? "lumendeep.best.zen" : "lumendeep.best");
 const readBest = () => Number(localStorage.getItem(bestKey()) || 0);
 let seen = Number(localStorage.getItem("lumendeep.seen") || 0); // highest creature ever discovered
 let best = readBest();
@@ -108,11 +110,12 @@ function resolveMerges() {
     const nt = a.tier + 1;
     spawn(nt, mx, my, vx * 0.5, vy * 0.5);
     topTier = Math.max(topTier, nt);
+    counts[nt]++; saveCounts();
     rings.push({ x: mx, y: my, r: TIERS[nt].r, life: 0, max: 0.55, hue: TIERS[nt].hue, w: 3 + nt * 0.5 });
     if (nt > seen) {
       seen = nt; localStorage.setItem("lumendeep.seen", String(seen));
       floater(`NEW: ${TIERS[nt].name}!`, W / 2, 250, TIERS[nt].hue, 30);
-      flash = Math.max(flash, 0.5); flashHue = TIERS[nt].hue; audio.sfx.big();
+      flash = Math.max(flash, 0.5); flashHue = TIERS[nt].hue; audio.sfx.newCreature();
     }
     zoom = Math.max(zoom, 0.012 + nt * 0.002);
     const pts = mergeScore(nt, chain);
@@ -186,6 +189,20 @@ function drop() {
   drawNext();
 }
 
+function flushTank() {
+  // Zen: a gentle tide lifts everything above the line away, no penalty.
+  overT = 0;
+  for (const it of [...items.values()]) {
+    if (it.body.position.y - TIERS[it.tier].r < LINE_Y + 40) {
+      burst(it.body.position.x, it.body.position.y, TIERS[it.tier].hue, 18, 4);
+      rings.push({ x: it.body.position.x, y: it.body.position.y, r: TIERS[it.tier].r, life: 0, max: 0.6, hue: TIERS[it.tier].hue, w: 3 });
+      Composite.remove(engine.world, it.body); items.delete(it.body.id);
+    }
+  }
+  floater("The tide clears the top", W / 2, 230, 190, 24);
+  flash = 0.4; flashHue = 190; audio.sfx.flush();
+}
+
 function endGame(reason: "overflow" | "time" = "overflow") {
   endReason = reason;
   state = "over";
@@ -220,17 +237,35 @@ function paintChain() {
 
 function dailyBest() { return Number(localStorage.getItem(`lumendeep.best.daily.${dailyKey()}`) || 0); }
 
-function showPanel(kind: "title" | "pause" | "over", fresh = false) {
+function showPanel(kind: "title" | "pause" | "over" | "log", fresh = false) {
   overlay.classList.remove("hidden");
   let shareText = "";
+  if (kind === "log") {
+    panel.innerHTML = `<div class="logo small">COLLECTION</div>
+      <div class="seen" style="margin:0">Discovered ${seen + 1} / ${TIERS.length}</div>
+      <div class="cards">${TIERS.map((t, i) => i <= seen
+        ? `<div class="card"><canvas data-t="${i}"></canvas><div><b>${t.name}</b><span>Made ${counts[i]}×</span><p>${LORE[i]}</p></div></div>`
+        : `<div class="card locked"><canvas data-t="${i}"></canvas><div><b>???</b><p>Keep merging to find this creature.</p></div></div>`).join("")}</div>
+      <button class="primary" id="back">Back</button>`;
+    panel.querySelectorAll<HTMLCanvasElement>(".card canvas").forEach((cv) => {
+      const t = Number(cv.dataset.t); cv.width = cv.height = 120; const c = cv.getContext("2d")!;
+      const sp = sprite(t, 2), w = 120 * (0.8 + 0.2 * t / MAX_TIER);
+      if (t > seen) c.filter = "brightness(0) opacity(.35)";
+      c.drawImage(sp, (120 - w) / 2, (120 - w) / 2, w, w);
+    });
+    document.getElementById("back")?.addEventListener("click", () => { audio.sfx.click(); showPanel("title"); });
+    return;
+  }
   if (kind === "title") {
     panel.innerHTML = `
       <div class="logo">MERGE<span>DROP</span></div>
       <p class="tag">Drop glowing sea creatures. Two of a kind evolve into the next. Don't let the abyss overflow.</p>
       ${chainStrip()}
       <button class="primary" id="go" autofocus>Dive in</button>
+      <button id="zen" class="alt">Zen <small>no game over, no timer, just relax</small></button>
       <button id="rush" class="alt">Rush <small>90 seconds, chains of 3+ add time${localStorage.getItem("lumendeep.best.rush") ? ` · best ${localStorage.getItem("lumendeep.best.rush")}` : ""}</small></button>
       <button id="daily" class="alt">Daily Dive <small>same drops for everyone today${dailyBest() ? ` · best ${dailyBest()}` : ""}</small></button>
+      <button id="log" class="link">Collection log</button>
       <ul class="how">
         <li><b>Move</b> mouse / finger, or ← → / A D</li>
         <li><b>Drop</b> click, release, Space or ↓</li>
@@ -256,6 +291,8 @@ function showPanel(kind: "title" | "pause" | "over", fresh = false) {
   paintChain();
   const go = document.getElementById("go");
   go?.addEventListener("click", () => { audio.unlock(); audio.sfx.click(); if (state === "pause") togglePause(); else start("classic" === mode || kind === "over" ? mode : "classic"); });
+  document.getElementById("zen")?.addEventListener("click", () => { audio.unlock(); audio.sfx.click(); start("zen"); });
+  document.getElementById("log")?.addEventListener("click", () => { audio.unlock(); audio.sfx.click(); showPanel("log"); });
   document.getElementById("rush")?.addEventListener("click", () => { audio.unlock(); audio.sfx.click(); start("rush"); });
   document.getElementById("daily")?.addEventListener("click", () => { audio.unlock(); audio.sfx.click(); start("daily"); });
   document.getElementById("again")?.addEventListener("click", () => start());
@@ -496,7 +533,8 @@ function frame(now: number) {
       if (age > 1.6 && it.body.position.y - TIERS[it.tier].r < LINE_Y) over = true;
     }
     overT = over ? overT + dt : Math.max(0, overT - dt * 2);
-    if (overT >= OVER_SECONDS) endGame();
+    if (overT >= OVER_SECONDS && mode === "zen") flushTank();
+    else if (overT >= OVER_SECONDS) endGame();
     else if (mode === "rush" && gt >= RUSH_SECONDS + bonusTime) endGame("time");
   }
   for (const p of particles) { p.life += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 90 * dt; }

@@ -20,6 +20,19 @@ export const TIERS: Tier[] = [
   { name: "Leviathan", r: 110, hue: 350, points: 100 }
 ];
 
+export const LORE: string[] = [
+  "Drifting specks that glow when the tide turns. Everything starts here.",
+  "A soft violet dome that pulses to a song only it can hear.",
+  "Twitchy, loud and always escaping. Its antennae never stop wiggling.",
+  "Wears a string of living lights along its belly, like a tiny city at night.",
+  "Puffs up when nervous. Don't poke it. Do merge it.",
+  "Glides through the dark like a ghost with wings.",
+  "Dangles a lantern to lure curious friends. Surprisingly shy.",
+  "Ten arms, three hearts, zero chill.",
+  "An ancient spiral shell that stores a thousand years of echoes.",
+  "A gentle giant whose song shakes the whole tank.",
+  "The deep itself, awake. Two of them fusing is a legend."
+];
 export const MAX_TIER = TIERS.length - 1;
 export const DROP_TIERS = 5; // only the first five tiers are ever dropped
 
