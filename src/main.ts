@@ -28,11 +28,13 @@ const nextCtx = nextCv.getContext("2d")!;
 const scoreEl = $("score"), bestEl = $("best"), overlay = $("overlay"), panel = $("panel");
 const muteBtn = $("mute"), pauseBtn = $("pause");
 
-type Mode = "classic" | "daily";
+type Mode = "classic" | "daily" | "rush";
+const RUSH_SECONDS = 90;
+let bonusTime = 0, endReason: "overflow" | "time" = "overflow";
 let mode: Mode = "classic";
 let dayKey = dailyKey();
 let rng: () => number = Math.random;
-const bestKey = () => (mode === "daily" ? `lumendeep.best.daily.${dayKey}` : "lumendeep.best");
+const bestKey = () => (mode === "daily" ? `lumendeep.best.daily.${dayKey}` : mode === "rush" ? "lumendeep.best.rush" : "lumendeep.best");
 const readBest = () => Number(localStorage.getItem(bestKey()) || 0);
 let seen = Number(localStorage.getItem("lumendeep.seen") || 0); // highest creature ever discovered
 let best = readBest();
@@ -122,6 +124,7 @@ function resolveMerges() {
     if (nt >= 7) { flash = Math.max(flash, 0.5); flashHue = TIERS[nt].hue; audio.sfx.big(); }
     if (chain >= 2) {
       floater(`CHAIN x${chain}!`, W / 2, 190 + Math.min(chain, 6) * 4, 50 + chain * 20, 26 + Math.min(chain, 8) * 3);
+      if (mode === "rush" && chain >= 3) { bonusTime += 3; floater("+3s", W / 2, 150, 140, 24); }
       shake = Math.max(shake, 0.25 + chain * 0.08);
       rings.push({ x: W / 2, y: LINE_Y + 120, r: 30, life: 0, max: 0.7, hue: 50 + chain * 20, w: 4 });
       zoom = Math.max(zoom, 0.02 + chain * 0.004);
@@ -156,7 +159,7 @@ function reset() {
   items = new Map(); pendingPairs.length = 0;
   particles = []; floaters = []; rings = []; zoom = 0;
   score = 0; gt = 0; lastDrop = -10; lastMerge = -10; chain = 0; overT = 0; topTier = 0; merges = 0; bestChain = 0;
-  dayKey = dailyKey();
+  dayKey = dailyKey(); bonusTime = 0; endReason = "overflow";
   rng = mode === "daily" ? mulberry32(seedFromKey(dayKey)) : Math.random;
   best = readBest(); bestEl.textContent = String(best);
   held = pickDropTier(rng); next = pickDropTier(rng); aimX = W / 2;
@@ -183,7 +186,8 @@ function drop() {
   drawNext();
 }
 
-function endGame() {
+function endGame(reason: "overflow" | "time" = "overflow") {
+  endReason = reason;
   state = "over";
   audio.sfx.over();
   const fresh = score > best;
@@ -225,6 +229,7 @@ function showPanel(kind: "title" | "pause" | "over", fresh = false) {
       <p class="tag">Drop glowing sea creatures. Two of a kind evolve into the next. Don't let the abyss overflow.</p>
       ${chainStrip()}
       <button class="primary" id="go" autofocus>Dive in</button>
+      <button id="rush" class="alt">Rush <small>90 seconds, chains of 3+ add time${localStorage.getItem("lumendeep.best.rush") ? ` · best ${localStorage.getItem("lumendeep.best.rush")}` : ""}</small></button>
       <button id="daily" class="alt">Daily Dive <small>same drops for everyone today${dailyBest() ? ` · best ${dailyBest()}` : ""}</small></button>
       <ul class="how">
         <li><b>Move</b> mouse / finger, or ← → / A D</li>
@@ -236,21 +241,22 @@ function showPanel(kind: "title" | "pause" | "over", fresh = false) {
       <button class="primary" id="go">Resume</button><button id="again">Restart</button><button id="menu">Menu</button>`;
   } else {
     const t = TIERS[topTier];
-    const isDaily = mode === "daily";
-    shareText = `Merge Drop Daily Dive ${dayKey}: ${score} pts, reached ${t.name}, best chain x${Math.max(1, bestChain)}. https://zach-shirley.github.io/lumen-deep/`;
+    const isDaily = mode === "daily", isRush = mode === "rush";
+    shareText = `Merge Drop ${isRush ? "Rush" : "Daily Dive " + dayKey}: ${score} pts, reached ${t.name}, best chain x${Math.max(1, bestChain)}. https://zach-shirley.github.io/lumen-deep/`;
     panel.innerHTML = `
-      <div class="logo small">THE ABYSS OVERFLOWS</div>
-      ${isDaily ? `<div class="modetag">Daily Dive · ${dayKey}</div>` : ""}
+      <div class="logo small">${endReason === "time" ? "TIME'S UP" : "THE ABYSS OVERFLOWS"}</div>
+      ${isDaily ? `<div class="modetag">Daily Dive · ${dayKey}</div>` : mode === "rush" ? `<div class="modetag">Rush · 90 seconds</div>` : ""}
       ${fresh ? '<div class="newbest">New best!</div>' : ""}
       <div class="final">${score}</div>
       <div class="stats"><span>Best <b>${best}</b></span><span>Top creature <b>${t.name}</b></span><span>Longest chain <b>x${Math.max(1, bestChain)}</b></span></div>
-      <button class="primary" id="go" autofocus>${isDaily ? "Try today again" : "Dive again"}</button>
-      ${isDaily ? '<button id="share" class="alt">Copy result</button>' : ""}
+      <button class="primary" id="go" autofocus>${isDaily ? "Try today again" : isRush ? "Rush again" : "Dive again"}</button>
+      ${isDaily || isRush ? '<button id="share" class="alt">Copy result</button>' : ""}
       <button id="menu">Menu</button>`;
   }
   paintChain();
   const go = document.getElementById("go");
   go?.addEventListener("click", () => { audio.unlock(); audio.sfx.click(); if (state === "pause") togglePause(); else start("classic" === mode || kind === "over" ? mode : "classic"); });
+  document.getElementById("rush")?.addEventListener("click", () => { audio.unlock(); audio.sfx.click(); start("rush"); });
   document.getElementById("daily")?.addEventListener("click", () => { audio.unlock(); audio.sfx.click(); start("daily"); });
   document.getElementById("again")?.addEventListener("click", () => start());
   document.getElementById("menu")?.addEventListener("click", () => { state = "title"; mode = "classic"; best = readBest(); bestEl.textContent = String(best); showPanel("title"); });
@@ -437,6 +443,16 @@ function render(t: number) {
     ctx.restore();
   }
   ctx.restore();
+  // rush timer
+  if (mode === "rush" && (state === "play" || state === "pause")) {
+    const left = Math.max(0, RUSH_SECONDS + bonusTime - gt);
+    ctx.save(); ctx.textAlign = "right";
+    ctx.font = "800 30px 'Outfit Variable', system-ui, sans-serif";
+    ctx.fillStyle = left < 10 ? `hsl(${350},100%,${60 + 15 * Math.sin(t * 12)}%)` : "#d9f6ff";
+    ctx.shadowColor = ctx.fillStyle as string; ctx.shadowBlur = 12;
+    ctx.fillText(left.toFixed(1) + "s", WALL_R - 8, 44);
+    ctx.restore();
+  }
   // combo meter
   if (state === "play" && chain >= 2) {
     const left = 1 - (gt - lastMerge) / COMBO_WINDOW;
@@ -481,6 +497,7 @@ function frame(now: number) {
     }
     overT = over ? overT + dt : Math.max(0, overT - dt * 2);
     if (overT >= OVER_SECONDS) endGame();
+    else if (mode === "rush" && gt >= RUSH_SECONDS + bonusTime) endGame("time");
   }
   for (const p of particles) { p.life += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 90 * dt; }
   particles = particles.filter((p) => p.life < p.max);
@@ -505,6 +522,8 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
   window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
 }
 (window as any).__lumen = {
+  spawn: (tier: number, x: number, y: number) => { spawn(tier, x, y, 0, 0, false).born = -10; },
+  get mode() { return mode; }, get gt() { return gt; },
   get state() { return state; }, get score() { return score; }, get count() { return items.size; },
   get best() { return best; }, get overT() { return overT; }
 };
