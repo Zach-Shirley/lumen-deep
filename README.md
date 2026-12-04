@@ -1,4 +1,6 @@
-# Lumen Deep
+# Merge Drop
+
+_A deep-sea merge-drop game._
 
 **Play it: https://lumen-deep.vercel.app** · also in the [Foundry Arcade](https://foundry-arcade.vercel.app), where it installs as an app and plays offline.
 

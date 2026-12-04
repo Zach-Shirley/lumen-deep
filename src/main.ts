@@ -192,7 +192,7 @@ function showPanel(kind: "title" | "pause" | "over", fresh = false) {
   overlay.classList.remove("hidden");
   if (kind === "title") {
     panel.innerHTML = `
-      <div class="logo">LUMEN<span>DEEP</span></div>
+      <div class="logo">MERGE<span>DROP</span></div>
       <p class="tag">Drop glowing sea creatures. Two of a kind evolve into the next. Don't let the abyss overflow.</p>
       ${chainStrip()}
       <button class="primary" id="go" autofocus>Dive in</button>
