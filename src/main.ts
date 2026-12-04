@@ -298,7 +298,7 @@ window.addEventListener("keyup", (e) => {
   if (k === "ArrowRight" || k === "d" || k === "D") keys.delete("R");
 });
 function toggleMute() { audio.unlock(); audio.setMuted(!audio.isMuted()); syncMute(); }
-function syncMute() { muteBtn.setAttribute("aria-pressed", String(audio.isMuted())); muteBtn.textContent = audio.isMuted() ? "🔇" : "🔊"; }
+function syncMute() { muteBtn.setAttribute("aria-pressed", String(audio.isMuted())); muteBtn.textContent = audio.isMuted() ? "🔇" : "🔊"; muteBtn.setAttribute("aria-label", audio.isMuted() ? "Unmute sound" : "Mute sound"); }
 muteBtn.addEventListener("click", toggleMute);
 pauseBtn.addEventListener("click", () => { audio.unlock(); togglePause(); });
 document.addEventListener("visibilitychange", () => { if (document.hidden && state === "play") togglePause(); });
