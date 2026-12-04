@@ -157,6 +157,7 @@ function floater(text: string, x: number, y: number, hue: number, size: number) 
 }
 
 // ---- game flow ----
+let swapped = false;
 function reset() {
   for (const it of items.values()) Composite.remove(engine.world, it.body);
   items = new Map(); pendingPairs.length = 0;
@@ -165,7 +166,7 @@ function reset() {
   dayKey = dailyKey(); bonusTime = 0; endReason = "overflow";
   rng = mode === "daily" ? mulberry32(seedFromKey(dayKey)) : Math.random;
   best = readBest(); bestEl.textContent = String(best);
-  held = pickDropTier(rng); next = pickDropTier(rng); aimX = W / 2;
+  swapped = false; held = pickDropTier(rng); next = pickDropTier(rng); aimX = W / 2;
   scoreEl.textContent = "0";
   drawNext();
 }
@@ -178,6 +179,14 @@ function start(m: Mode = mode) {
   overlay.classList.add("hidden");
 }
 
+function swap() {
+  if (state !== "play" || swapped) return;
+  swapped = true;
+  [held, next] = [next, held];
+  audio.sfx.click();
+  drawNext();
+}
+
 function drop() {
   if (state !== "play" || gt - lastDrop < DROP_COOLDOWN) return;
   const r = TIERS[held].r;
@@ -185,7 +194,7 @@ function drop() {
   spawn(held, x, SPAWN_Y, 0, 1.5, false);
   audio.sfx.drop();
   lastDrop = gt;
-  held = next; next = pickDropTier(rng);
+  held = next; next = pickDropTier(rng); swapped = false;
   drawNext();
 }
 
@@ -342,6 +351,7 @@ window.addEventListener("keydown", (e) => {
   if (k === "ArrowLeft" || k === "a" || k === "A") keys.add("L");
   else if (k === "ArrowRight" || k === "d" || k === "D") keys.add("R");
   else if (k === " " || k === "ArrowDown" || k === "s" || k === "S" || k === "Enter") { e.preventDefault(); if (state === "play") drop(); }
+  else if (k === "w" || k === "W" || k === "x" || k === "X" || k === "Tab") { e.preventDefault(); swap(); }
   else if (k === "p" || k === "P" || k === "Escape") togglePause();
   else if (k === "r" || k === "R") start();
   else if (k === "m" || k === "M") toggleMute();
@@ -354,6 +364,8 @@ window.addEventListener("keyup", (e) => {
 function toggleMute() { audio.unlock(); audio.setMuted(!audio.isMuted()); syncMute(); }
 function syncMute() { muteBtn.setAttribute("aria-pressed", String(audio.isMuted())); muteBtn.textContent = audio.isMuted() ? "🔇" : "🔊"; muteBtn.setAttribute("aria-label", audio.isMuted() ? "Unmute sound" : "Mute sound"); }
 muteBtn.addEventListener("click", toggleMute);
+nextCv.addEventListener("click", () => { audio.unlock(); swap(); });
+nextCv.style.cursor = "pointer";
 pauseBtn.addEventListener("click", () => { audio.unlock(); togglePause(); });
 document.addEventListener("visibilitychange", () => { if (document.hidden && state === "play") togglePause(); });
 

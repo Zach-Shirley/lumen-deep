@@ -11,6 +11,7 @@ A dark, glowing merge-drop physics game. Drop bioluminescent sea creatures into 
 ## Controls
 
 - **Move:** mouse, finger, or `←` `→` / `A` `D`
+- **Swap:** tap the Next box, or `W` / `X` / `Tab` (once per drop)
 - **Drop:** click, release your finger, `Space`, `↓` or `Enter`
 - `P` / `Esc` pause, `M` mute, `R` restart
 
