@@ -47,3 +47,5 @@ button.primary:hover { filter: brightness(1.1); transform: translateY(-1px); }
 .stats b { color: #fff; }
 @media (max-width: 420px) { .box b { font-size: 19px; } .box:nth-child(1) { min-width: 80px; } .chain canvas { width: 27px; height: 27px; } }
 @media (prefers-reduced-motion: reduce) { #overlay { transition: none; } }
+.icon-btn { position: relative; }
+.icon-btn::after { content: ""; position: absolute; inset: -11px -4px; }
