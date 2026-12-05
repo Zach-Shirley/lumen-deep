@@ -94,6 +94,7 @@ function resolveMerges() {
     Composite.remove(engine.world, a.body); Composite.remove(engine.world, b.body);
     items.delete(a.body.id); items.delete(b.body.id);
     chain = gt - lastMerge <= COMBO_WINDOW ? chain + 1 : 1;
+    setCharge(charge + 7 + chain * 2);
     lastMerge = gt; merges++; bestChain = Math.max(bestChain, chain);
     const hue = TIERS[a.tier].hue;
     if (a.tier >= MAX_TIER) {
@@ -156,6 +157,39 @@ function floater(text: string, x: number, y: number, hue: number, size: number) 
   floaters.push({ text, x, y, life: 0, max: 1.1, hue, size });
 }
 
+// ---- surge (charge by merging, pops small creatures) ----
+const surgeBtn = $<HTMLButtonElement>("surge");
+let charge = 0;
+function setCharge(v: number) {
+  charge = Math.max(0, Math.min(100, v));
+  (surgeBtn.firstElementChild as HTMLElement).style.width = charge + "%";
+  const ready = charge >= 100;
+  surgeBtn.disabled = !ready;
+  surgeBtn.classList.toggle("ready", ready);
+  surgeBtn.setAttribute("aria-label", ready ? "Surge ready: pop small creatures" : `Surge charging ${Math.floor(charge)} percent`);
+}
+function surge() {
+  if (state !== "play" || charge < 100) return;
+  let n = 0, pts = 0;
+  for (const it of [...items.values()]) {
+    if (it.tier > 3 || gt - it.born < 0.25) continue;
+    const x = it.body.position.x, y = it.body.position.y;
+    burst(x, y, TIERS[it.tier].hue, 12, 4);
+    rings.push({ x, y, r: TIERS[it.tier].r, life: 0, max: 0.5, hue: TIERS[it.tier].hue, w: 3 });
+    Composite.remove(engine.world, it.body); items.delete(it.body.id);
+    n++; pts += (it.tier + 1) * 8;
+  }
+  setCharge(0);
+  if (n === 0) { setCharge(100); return; }
+  addScore(pts);
+  floater(`SURGE +${pts}`, W / 2, 260, 190, 34);
+  rings.push({ x: W / 2, y: H - 80, r: 40, life: 0, max: 0.9, hue: 190, w: 8 });
+  flash = 0.5; flashHue = 190; shake = Math.max(shake, 0.5); zoom = Math.max(zoom, 0.03);
+  audio.sfx.flush();
+  if (navigator.vibrate) navigator.vibrate([20, 30, 40]);
+}
+surgeBtn.addEventListener("click", () => { audio.unlock(); surge(); });
+
 // ---- game flow ----
 let swapped = false;
 function reset() {
@@ -166,7 +200,7 @@ function reset() {
   dayKey = dailyKey(); bonusTime = 0; endReason = "overflow";
   rng = mode === "daily" ? mulberry32(seedFromKey(dayKey)) : Math.random;
   best = readBest(); bestEl.textContent = String(best);
-  swapped = false; held = pickDropTier(rng); next = pickDropTier(rng); aimX = W / 2;
+  setCharge(0); swapped = false; held = pickDropTier(rng); next = pickDropTier(rng); aimX = W / 2;
   scoreEl.textContent = "0";
   drawNext();
 }
@@ -351,6 +385,7 @@ window.addEventListener("keydown", (e) => {
   if (k === "ArrowLeft" || k === "a" || k === "A") keys.add("L");
   else if (k === "ArrowRight" || k === "d" || k === "D") keys.add("R");
   else if (k === " " || k === "ArrowDown" || k === "s" || k === "S" || k === "Enter") { e.preventDefault(); if (state === "play") drop(); }
+  else if (k === "q" || k === "Q" || k === "e" || k === "E") surge();
   else if (k === "w" || k === "W" || k === "x" || k === "X" || k === "Tab") { e.preventDefault(); swap(); }
   else if (k === "p" || k === "P" || k === "Escape") togglePause();
   else if (k === "r" || k === "R") start();

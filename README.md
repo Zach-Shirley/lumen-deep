@@ -12,6 +12,7 @@ A dark, glowing merge-drop physics game. Drop bioluminescent sea creatures into 
 
 - **Move:** mouse, finger, or `←` `→` / `A` `D`
 - **Swap:** tap the Next box, or `W` / `X` / `Tab` (once per drop)
+- **Surge:** merge to charge the Surge bar; when it glows, tap it or press `Q` to pop every small creature
 - **Drop:** click, release your finger, `Space`, `↓` or `Enter`
 - `P` / `Esc` pause, `M` mute, `R` restart
 
